@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Inventario Pro</title>
+
+<style>
+:root{
+  --bg:#0f0f0f;
+  --card:#1e1e1e;
+  --text:#fff;
+  --primary:#2196f3;
+  --secondary:#2a2a2a;
+}
+body.light{
+  --bg:#eaf4ff;
+  --card:#fff;
+  --text:#111;
+  --secondary:#d6eaff;
+}
+body{margin:0;font-family:Arial;background:var(--bg);color:var(--text);}
+header{display:flex;gap:10px;padding:15px;background:var(--card);}
+.container{padding:15px;padding-bottom:120px;}
+.item{background:var(--card);padding:15px;border-radius:16px;margin-bottom:10px;}
+input{border:none;border-radius:10px;padding:10px;background:var(--secondary);color:var(--text);}
+.input-top{display:flex;gap:10px;margin-bottom:15px;}
+.input-nombre{flex:1;}
+.input-cantidad{width:60px;text-align:center;}
+
+.fab{position:fixed;top:50%;right:15px;transform:translateY(-50%);}
+.btn{width:60px;height:60px;border-radius:50%;border:none;font-size:28px;background:var(--primary);color:white;}
+
+.bottom-nav{position:fixed;bottom:0;width:100%;display:flex;justify-content:space-around;background:var(--card);padding:10px 0;}
+.bottom-nav button{background:none;border:none;font-size:20px;color:var(--text);}
+
+.link-box{margin-top:20px;padding:10px;background:#111;border-radius:10px;font-size:12px;word-break:break-all;}
+</style>
+</head>
+
+<body>
+
+<header>
+  <button onclick="volver()">⬅️</button>
+  <h2 id="titulo">Inventario</h2>
+</header>
+
+<div id="app" class="container"></div>
+
+<div class="fab">
+  <button class="btn" onclick="accionPrincipal()">+</button>
+</div>
+
+<div class="bottom-nav">
+  <button onclick="irListas()">📋</button>
+  <button onclick="verReportes()">🔔</button>
+  <button onclick="cambiarIdioma()">🌎</button>
+  <button onclick="cambiarTema()">🌓</button>
+</div>
+
+<script type="module">
+
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
+import { getFirestore, doc, setDoc, getDocs, collection, getDoc, addDoc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBsTaAfbiYoe70_ekJ8r2uiJ7zfPT3CAwg",
+  authDomain: "inventario-v.firebaseapp.com",
+  projectId: "inventario-v",
+  storageBucket: "inventario-v.firebasestorage.app",
+  messagingSenderId: "1066060168140",
+  appId: "1:1066060168140:web:1c344698614c60efacbb69"
+};
+
+const appFirebase = initializeApp(firebaseConfig);
+const db = getFirestore(appFirebase);
+
+/* VARIABLES */
+let listas=[];
+let listaActual=null;
+let vista="listas";
+let historial=[];
+let modoFill=false;
+let reportes=[];
+
+/* IDIOMA */
+let idioma = localStorage.getItem("idioma") || "es";
+
+const textos={
+  es:{listas:"Listas",articulo:"Artículo",cantidad:"Cant.",enviar:"Enviar reporte",notificaciones:"Notificaciones"},
+  en:{listas:"Lists",articulo:"Item",cantidad:"Qty",enviar:"Send report",notificaciones:"Notifications"}
+};
+
+function cambiarIdioma(){
+  idioma = idioma==="es"?"en":"es";
+  localStorage.setItem("idioma",idioma);
+  render();
+}
+
+/* LINK */
+function getLink(id){
+  return location.origin + location.pathname + "#lista=" + id;
+}
+function getLinkFill(id){
+  return getLink(id) + "&modo=fill";
+}
+
+/* FIREBASE */
+async function guardar(item){
+  await setDoc(doc(db,"lista",item.id),item);
+}
+
+/* TIEMPO REAL */
+function escuchar(){
+  onSnapshot(collection(db,"lista"), snap=>{
+    listas=[];
+    snap.forEach(d=>listas.push(d.data()));
+    render();
+  });
+}
+
+/* URL */
+async function cargarDesdeURL(){
+  let hash = location.hash;
+
+  if(hash.includes("modo=fill")) modoFill=true;
+
+  if(hash.includes("lista=")){
+    let id = hash.split("lista=")[1].split("&")[0];
+    let snap = await getDoc(doc(db,"lista",id));
+    if(snap.exists()){
+      listaActual = snap.data();
+      vista="detalle";
+      render();
+    }
+  }
+}
+
+/* ACCIONES */
+window.accionPrincipal=async()=>{
+  if(modoFill) return;
+
+  if(vista==="listas"){
+    let n=prompt("Nombre lista");
+    if(!n)return;
+    let obj={id:Math.random().toString(36).substr(2,6),nombre:n,articulos:[]};
+    await guardar(obj);
+  }
+
+  if(vista==="detalle"){
+    let n=nombre.value;
+    let c=cantidad.value;
+    if(!n)return;
+    listaActual.articulos.push({nombre:n,cantidad:c});
+    await guardar(listaActual);
+  }
+};
+
+window.editarCantidad=async(el,i)=>{
+  listaActual.articulos[i].cantidad=el.value;
+  await guardar(listaActual);
+};
+
+/* REPORTES */
+window.enviarReporte=async()=>{
+  await addDoc(collection(db,"reportes"),{
+    nombre:listaActual.nombre,
+    fecha:new Date().toLocaleString(),
+    articulos:listaActual.articulos
+  });
+  alert("Enviado");
+};
+
+window.verReportes=async()=>{
+  vista="reportes";
+  let snap=await getDocs(collection(db,"reportes"));
+  reportes=[];
+  snap.forEach(d=>reportes.push(d.data()));
+  render();
+};
+
+/* NAV */
+window.irListas=()=>{vista="listas";render();}
+window.volver=()=>{vista=historial.pop()||"listas";render();}
+window.cambiarTema=()=>document.body.classList.toggle("light");
+
+/* RENDER */
+function render(){
+
+  let html="";
+
+  if(vista==="listas"){
+    titulo.innerText=textos[idioma].listas;
+    listas.forEach((l,i)=>{
+      html+=`<div class="item" onclick="abrirLista(${i})">${l.nombre}</div>`;
+    });
+  }
+
+  if(vista==="detalle"){
+
+    let total = listaActual.articulos.length;
+    let llenos = listaActual.articulos.filter(a=>a.cantidad).length;
+
+    html+=`<div>✅ ${llenos}/${total}</div>`;
+
+    if(!modoFill){
+      html+=`
+      <div class="input-top">
+        <input id="nombre" placeholder="${textos[idioma].articulo}">
+        <input id="cantidad" placeholder="${textos[idioma].cantidad}">
+      </div>`;
+    }
+
+    listaActual.articulos.forEach((a,i)=>{
+      html+=`
+      <div class="item">
+        ${a.nombre}
+        <input value="${a.cantidad||""}" onchange="editarCantidad(this,${i})">
+      </div>`;
+    });
+
+    if(modoFill){
+      html+=`<button onclick="enviarReporte()">${textos[idioma].enviar}</button>`;
+    }
+
+    html+=`
+    <div class="link-box">
+    👑 ${getLink(listaActual.id)}<br>
+    👷 ${getLinkFill(listaActual.id)}
+    </div>`;
+  }
+
+  if(vista==="reportes"){
+    titulo.innerText=textos[idioma].notificaciones;
+    reportes.forEach(r=>{
+      html+=`
+      <div class="item">
+        ${r.nombre}<br>
+        ${r.fecha}<br>
+        ${r.articulos.map(a=>a.nombre+": "+a.cantidad).join("<br>")}
+      </div>`;
+    });
+  }
+
+  app.innerHTML=html;
+}
+
+/* ABRIR */
+window.abrirLista=(i)=>{
+  historial.push(vista);
+  listaActual=listas[i];
+  vista="detalle";
+  render();
+};
+
+/* START */
+escuchar();
+cargarDesdeURL();
+
+</script>
+
+</body>
+</html>
